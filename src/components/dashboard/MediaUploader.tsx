@@ -30,7 +30,10 @@ export function MediaUploader({
     try {
       const prepared = await prepareImage(file, kind);
       if (isDemoMode()) {
-        await onUploaded(`demo:${kind}`, prepared.width, prepared.height);
+        const demoPath = teamId
+          ? `teams/${userId}/${teamId}/${kind === "logo" ? "logo" : "hero"}/${crypto.randomUUID()}.webp`
+          : `profiles/${userId}/${kind === "avatar" ? "avatar" : kind}/${crypto.randomUUID()}.webp`;
+        await onUploaded(demoPath, prepared.width, prepared.height);
         return;
       }
       const supabase = createClient();

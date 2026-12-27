@@ -128,7 +128,15 @@ function RosterTab({ team, members: initial }: { team: TeamRecord; members: Team
               roleGroup,
               roleLabel,
             });
-            if (!result.ok) setError(result.error);
+            if (!result.ok || !result.data) {
+              setError(result.ok ? "Could not add member." : result.error);
+              return;
+            }
+            setMembers((current) => [...current, result.data!]);
+            setError(null);
+            setHandle("");
+            setDisplayName("");
+            setRoleLabel("");
           }}
         >
           Add member

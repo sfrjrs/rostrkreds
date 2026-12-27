@@ -38,7 +38,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           published: profile.is_published,
         }}
       />
-      <div className="rk-shell" style={{ padding: "24px 0 120px" }}>
+      <div className="rk-shell rk-dashboard-shell">
         {children}
       </div>
     </div>

@@ -6,17 +6,31 @@ import { isDemoMode } from "@/lib/env";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { videoInputSchema } from "@/lib/validation/schemas";
-import type { ActionResult } from "@/types/domain";
+import type { ActionResult, ProfileVideo } from "@/types/domain";
 
 export async function addVideo(input: {
   urlOrId: string;
   title: string;
   caption?: string | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<ProfileVideo>> {
   const { profile } = await requireProfile();
   const parsed = videoInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the video." };
-  if (isDemoMode()) return { ok: true };
+
+  if (isDemoMode()) {
+    return {
+      ok: true,
+      data: {
+        id: crypto.randomUUID(),
+        profile_id: profile.id,
+        youtube_video_id: parsed.data.youtubeVideoId,
+        title: parsed.data.title,
+        caption: parsed.data.caption ?? null,
+        is_featured: false,
+        sort_order: 0,
+      },
+    };
+  }
 
   const supabase = await createClient();
   const { count } = await supabase
@@ -26,17 +40,21 @@ export async function addVideo(input: {
   if ((count ?? 0) >= CAPS.videos) {
     return { ok: false, error: `Highlight reels are limited to ${CAPS.videos}.` };
   }
-  const { error } = await supabase.from("profile_videos").insert({
-    profile_id: profile.id,
-    youtube_video_id: parsed.data.youtubeVideoId,
-    title: parsed.data.title,
-    caption: parsed.data.caption ?? null,
-    is_featured: (count ?? 0) === 0,
-    sort_order: count ?? 0,
-  });
-  if (error) return { ok: false, error: error.message };
+  const { data, error } = await supabase
+    .from("profile_videos")
+    .insert({
+      profile_id: profile.id,
+      youtube_video_id: parsed.data.youtubeVideoId,
+      title: parsed.data.title,
+      caption: parsed.data.caption ?? null,
+      is_featured: (count ?? 0) === 0,
+      sort_order: count ?? 0,
+    })
+    .select("*")
+    .single();
+  if (error || !data) return { ok: false, error: error?.message ?? "Could not add reel." };
   revalidatePath(`/p/${profile.handle}`);
-  return { ok: true };
+  return { ok: true, data: data as ProfileVideo };
 }
 
 export async function updateVideo(input: {

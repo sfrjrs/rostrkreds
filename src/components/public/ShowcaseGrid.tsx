@@ -55,7 +55,7 @@ export function ShowcaseGrid({ title, items }: { title: string; items: Collectio
               {item.specs.length > 0 ? (
                 <dl
                   className={item.specs.length >= 4 ? "rk-specs-wide" : undefined}
-                  style={{ margin: "12px 0 0", display: "grid", gap: 0 }}
+                  style={{ margin: "12px 0 0", display: "grid", rowGap: 0, columnGap: 24 }}
                 >
                   {item.specs.slice(0, 12).map((spec) => (
                     <div
@@ -85,7 +85,7 @@ export function ShowcaseGrid({ title, items }: { title: string; items: Collectio
           .rk-showcase { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (min-width: 520px) {
-          .rk-specs-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+          .rk-specs-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
         }
       `}</style>
     </section>

@@ -208,13 +208,26 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  normalized text;
 begin
   if (select auth.uid()) is null then
     return false;
   end if;
 
+  if p_handle is null then
+    return false;
+  end if;
+
+  normalized := lower(btrim(p_handle));
+  if normalized = ''
+     or normalized !~ '^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$'
+     or normalized like '%--%' then
+    return false;
+  end if;
+
   return not exists (
-    select 1 from public.profiles where handle = lower(btrim(p_handle))
+    select 1 from public.profiles where handle = normalized
   );
 end;
 $$;
@@ -226,13 +239,26 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  normalized text;
 begin
   if (select auth.uid()) is null then
     return false;
   end if;
 
+  if p_slug is null then
+    return false;
+  end if;
+
+  normalized := lower(btrim(p_slug));
+  if normalized = ''
+     or normalized !~ '^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$'
+     or normalized like '%--%' then
+    return false;
+  end if;
+
   return not exists (
-    select 1 from public.teams where slug = lower(btrim(p_slug))
+    select 1 from public.teams where slug = normalized
   );
 end;
 $$;
@@ -510,14 +536,30 @@ create policy teams_delete
   on public.teams for delete to authenticated
   using (owner_user_id = (select auth.uid()));
 
--- Team members: visible if team is published or viewer owns team; writable only by team owner
+-- Team members: owner sees the full roster. Non-owners of a published team see
+-- unlinked members and linked members whose profiles are published.
 create policy team_members_select
   on public.team_members for select to anon, authenticated
   using (
     exists (
       select 1 from public.teams t
       where t.id = team_members.team_id
-        and (t.is_published = true or t.owner_user_id = (select auth.uid()))
+        and t.owner_user_id = (select auth.uid())
+    )
+    or (
+      exists (
+        select 1 from public.teams t
+        where t.id = team_members.team_id
+          and t.is_published = true
+      )
+      and (
+        team_members.profile_id is null
+        or exists (
+          select 1 from public.profiles p
+          where p.id = team_members.profile_id
+            and p.is_published = true
+        )
+      )
     )
   );
 

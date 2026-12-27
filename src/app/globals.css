@@ -247,6 +247,16 @@ select {
   margin-top: -44px;
 }
 
+.rk-dashboard-shell {
+  padding: 24px 0 120px;
+}
+
+@media (max-width: 767px) {
+  .rk-dashboard-shell {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+}
+
 .rk-hero-gradient {
   position: absolute;
   inset: 0;

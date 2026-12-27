@@ -5,6 +5,7 @@ import { CAPS } from "@/lib/caps";
 import { isDemoMode } from "@/lib/env";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { isOwnedProfileStoragePath } from "@/lib/storage-path";
 import type { ActionResult } from "@/types/domain";
 
 export async function registerPhoto(input: {
@@ -13,8 +14,8 @@ export async function registerPhoto(input: {
   height: number;
   caption?: string | null;
 }): Promise<ActionResult> {
-  const { profile } = await requireProfile();
-  if (!input.storagePath.startsWith(`profiles/`)) {
+  const { user, profile } = await requireProfile();
+  if (!isOwnedProfileStoragePath(input.storagePath, user.id)) {
     return { ok: false, error: "Invalid storage path." };
   }
   if (isDemoMode()) return { ok: true };

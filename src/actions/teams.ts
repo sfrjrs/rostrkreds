@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isDemoMode } from "@/lib/env";
 import { requireUser } from "@/lib/auth";
+import { DEMO_LINKED_PROFILES, DEMO_TEAM_MEMBERS } from "@/lib/demo/sample-data";
 import { createClient } from "@/lib/supabase/server";
 import { emptyToNull } from "@/lib/utils";
 import { validateSlug } from "@/lib/validation/slugs";
@@ -13,7 +14,7 @@ import {
   themeSchema,
   updateTeamSchema,
 } from "@/lib/validation/schemas";
-import type { ActionResult } from "@/types/domain";
+import type { ActionResult, TeamMemberRecord } from "@/types/domain";
 import type { SocialLink } from "@/lib/validation/links";
 
 async function requireOwnedTeam(teamId: string) {
@@ -145,11 +146,40 @@ export async function addTeamMember(input: {
   displayName?: string;
   roleGroup: string;
   roleLabel?: string | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<TeamMemberRecord>> {
   await requireOwnedTeam(input.teamId);
   const parsed = teamMemberSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the member." };
-  if (isDemoMode()) return { ok: true };
+
+  if (isDemoMode()) {
+    let profileId: string | null = null;
+    let displayName = parsed.data.displayName?.trim() || null;
+    if (parsed.data.profileHandle) {
+      const slug = validateSlug(parsed.data.profileHandle, "handle");
+      if (!slug.ok) return { ok: false, error: slug.error };
+      const match = Object.entries(DEMO_LINKED_PROFILES).find(([, profile]) => profile.handle === slug.value);
+      if (!match) return { ok: false, error: "No published profile uses that handle." };
+      profileId = match[0];
+      displayName = match[1].display_name;
+      if (DEMO_TEAM_MEMBERS.some((member) => member.profile_id === profileId)) {
+        return { ok: false, error: "That profile is already on this roster." };
+      }
+    } else if (!displayName) {
+      return { ok: false, error: "Enter a profile handle or a display name for an unlinked member." };
+    }
+    return {
+      ok: true,
+      data: {
+        id: crypto.randomUUID(),
+        team_id: input.teamId,
+        profile_id: profileId,
+        display_name: displayName,
+        role_group: parsed.data.roleGroup,
+        role_label: emptyToNull(parsed.data.roleLabel ?? null),
+        sort_order: 0,
+      },
+    };
+  }
 
   const supabase = await createClient();
   let profileId: string | null = null;
@@ -175,17 +205,21 @@ export async function addTeamMember(input: {
     .select("id", { count: "exact", head: true })
     .eq("team_id", input.teamId);
 
-  const { error } = await supabase.from("team_members").insert({
-    team_id: input.teamId,
-    profile_id: profileId,
-    display_name: displayName,
-    role_group: parsed.data.roleGroup,
-    role_label: emptyToNull(parsed.data.roleLabel ?? null),
-    sort_order: count ?? 0,
-  });
-  if (error) return { ok: false, error: error.message };
+  const { data, error } = await supabase
+    .from("team_members")
+    .insert({
+      team_id: input.teamId,
+      profile_id: profileId,
+      display_name: displayName,
+      role_group: parsed.data.roleGroup,
+      role_label: emptyToNull(parsed.data.roleLabel ?? null),
+      sort_order: count ?? 0,
+    })
+    .select("*")
+    .single();
+  if (error || !data) return { ok: false, error: error?.message ?? "Could not add member." };
   revalidatePath("/dashboard/teams");
-  return { ok: true };
+  return { ok: true, data: data as TeamMemberRecord };
 }
 
 export async function updateTeamMember(input: {

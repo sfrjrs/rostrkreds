@@ -33,7 +33,8 @@ export function SaveBar({
         justifyContent: "space-between",
         alignItems: "center",
         gap: 12,
-        padding: "12px 0 calc(12px + env(safe-area-inset-bottom))",
+        padding: "12px 0 calc(20px + env(safe-area-inset-bottom))",
+        marginTop: 16,
         background: "linear-gradient(to top, var(--canvas), color-mix(in srgb, var(--canvas) 80%, transparent))",
       }}
     >

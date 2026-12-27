@@ -500,7 +500,18 @@ function ReelsTab({ data }: { data: DashboardProfileData }) {
     <div style={{ display: "grid", gap: 12 }}>
       <label>
         <span className="rk-label">YouTube URL</span>
-        <input className="rk-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=" />
+        <input
+          className="rk-input"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            if (error) {
+              setError(null);
+              setState("idle");
+            }
+          }}
+          placeholder="https://www.youtube.com/watch?v="
+        />
       </label>
       <label>
         <span className="rk-label">Title</span>
@@ -512,11 +523,21 @@ function ReelsTab({ data }: { data: DashboardProfileData }) {
         disabled={videos.length >= CAPS.videos}
         onClick={async () => {
           const result = await addVideo({ urlOrId: url, title: title || "Highlight reel" });
-          if (!result.ok) {
-            setError(result.error);
+          if (!result.ok || !result.data) {
+            setError(result.ok ? "Could not add reel." : result.error);
             setState("error");
             return;
           }
+          setVideos((current) => [
+            ...current,
+            {
+              ...result.data!,
+              is_featured: current.length === 0,
+              sort_order: current.length,
+            },
+          ]);
+          setError(null);
+          setState("idle");
           setUrl("");
           setTitle("");
         }}
