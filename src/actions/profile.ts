@@ -8,10 +8,13 @@ import { createClient } from "@/lib/supabase/server";
 import { emptyToNull } from "@/lib/utils";
 import {
   createProfileSchema,
+  heroFocalSchema,
   socialLinksSchema,
   themeSchema,
   updateProfileSchema,
 } from "@/lib/validation/schemas";
+import { centeredFocal } from "@/lib/hero-focal";
+import { patchDemoProfile, setDemoHeroPath } from "@/lib/demo/store";
 import type { ActionResult } from "@/types/domain";
 import type { SocialLink } from "@/lib/validation/links";
 
@@ -147,14 +150,48 @@ export async function saveMediaPath(
   path: string | null,
 ): Promise<ActionResult> {
   const { profile } = await requireProfile();
-  if (isDemoMode()) return { ok: true };
+  const focal = centeredFocal();
+  if (isDemoMode()) {
+    if (field === "hero_path") {
+      setDemoHeroPath("profile", path);
+    } else {
+      patchDemoProfile({ avatar_path: path });
+    }
+    return { ok: true };
+  }
   const supabase = await createClient();
   const previous = profile[field];
-  const { error } = await supabase.from("profiles").update({ [field]: path }).eq("id", profile.id);
+  const patch =
+    field === "hero_path"
+      ? { hero_path: path, hero_focal_x: focal.x, hero_focal_y: focal.y }
+      : { avatar_path: path };
+  const { error } = await supabase.from("profiles").update(patch).eq("id", profile.id);
   if (error) return { ok: false, error: error.message };
-  if (previous && previous !== path) {
+  if (previous && previous !== path && !previous.startsWith("data:") && !previous.startsWith("/")) {
     await supabase.storage.from("public-media").remove([previous]);
   }
   revalidatePath(`/p/${profile.handle}`);
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+export async function updateHeroFocal(input: { x: number; y: number }): Promise<ActionResult> {
+  const { profile } = await requireProfile();
+  const parsed = heroFocalSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Focal point must be between 0 and 100." };
+  }
+  if (isDemoMode()) {
+    patchDemoProfile({ hero_focal_x: parsed.data.x, hero_focal_y: parsed.data.y });
+    return { ok: true };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ hero_focal_x: parsed.data.x, hero_focal_y: parsed.data.y })
+    .eq("id", profile.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/p/${profile.handle}`);
+  revalidatePath("/dashboard");
   return { ok: true };
 }

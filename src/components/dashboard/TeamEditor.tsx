@@ -6,17 +6,22 @@ import {
   removeTeamMember,
   reorderTeamMembers,
   toggleTeamPublish,
+  saveTeamMediaPath,
   updateTeam,
+  updateTeamHeroFocal,
   updateTeamMember,
   updateTeamSocialLinks,
   updateTeamTheme,
 } from "@/actions/teams";
+import { HeroRepositioner } from "@/components/dashboard/HeroRepositioner";
+import { MediaUploader } from "@/components/dashboard/MediaUploader";
 import { SaveBar } from "@/components/dashboard/SaveBar";
 import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
 import { ThemePicker } from "@/components/dashboard/ThemePicker";
 import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 import { firstFailure } from "@/lib/save-feedback";
 import { SOCIAL_PLATFORMS, defaultSocialLabel, type SocialLink } from "@/lib/validation/links";
+import { centeredFocal, normalizeFocalPoint } from "@/lib/hero-focal";
 import { moveItem } from "@/lib/utils";
 import type { TeamMemberRecord, TeamRecord } from "@/types/domain";
 
@@ -61,6 +66,8 @@ function TeamTab({ team }: { team: TeamRecord }) {
   const [location, setLocation] = useState(team.location ?? "");
   const [tagline, setTagline] = useState(team.tagline ?? "");
   const [description, setDescription] = useState(team.description ?? "");
+  const [heroPath, setHeroPath] = useState(team.hero_path);
+  const [focal, setFocal] = useState(() => normalizeFocalPoint(team.hero_focal_x, team.hero_focal_y));
   const [published, setPublished] = useState(team.is_published);
   const [links, setLinks] = useState<SocialLink[]>(() =>
     SOCIAL_PLATFORMS.map((platform) => team.social_links.find((link) => link.platform === platform) ?? {
@@ -81,6 +88,7 @@ function TeamTab({ team }: { team: TeamRecord }) {
       firstFailure([
         () => updateTeam(team.id, { slug, name, category, tagline, location, description }),
         () => updateTeamSocialLinks(team.id, links.filter((link) => link.url.trim())),
+        () => updateTeamHeroFocal(team.id, focal),
       ]),
     );
   }
@@ -93,6 +101,40 @@ function TeamTab({ team }: { team: TeamRecord }) {
 
   return (
     <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
+      <div className="rk-card" style={{ padding: 16, borderRadius: 12, display: "grid", gap: 12 }}>
+        <h2 className="rk-section-title">Team banner</h2>
+        <MediaUploader
+          label="Banner — keep faces and cars near the center"
+          kind="hero"
+          path={heroPath ?? ""}
+          userId={team.owner_user_id}
+          teamId={team.id}
+          onUploaded={async (path) => {
+            const result = await saveTeamMediaPath(team.id, "hero_path", path);
+            if (result.ok) {
+              setHeroPath(path);
+              setFocal(centeredFocal());
+            }
+            return result;
+          }}
+        />
+        <HeroRepositioner
+          path={heroPath}
+          demoPath={team.slug === "apex-motorsport" ? "demo:team-hero" : undefined}
+          focal={focal}
+          onChange={(next) => {
+            setFocal(next);
+            save.markDirty();
+          }}
+          onRemove={() => {
+            void saveTeamMediaPath(team.id, "hero_path", null).then((result) => {
+              if (!result.ok) return;
+              setHeroPath(null);
+              setFocal(centeredFocal());
+            });
+          }}
+        />
+      </div>
       <label><span className="rk-label">Team name</span><input className="rk-input" value={name} onChange={(e) => { setName(e.target.value); save.markDirty(); }} /></label>
       <label><span className="rk-label">Slug</span><input className="rk-input" value={slug} onChange={(e) => { setSlug(e.target.value); save.markDirty(); }} /></label>
       <label><span className="rk-label">Category</span><input className="rk-input" value={category} maxLength={60} onChange={(e) => { setCategory(e.target.value); save.markDirty(); }} /></label>

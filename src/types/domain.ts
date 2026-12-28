@@ -15,6 +15,8 @@ export type ProfileRecord = {
   bio: string | null;
   avatar_path: string | null;
   hero_path: string | null;
+  hero_focal_x: number;
+  hero_focal_y: number;
   theme_mode: ThemeMode;
   accent_preset: AccentPresetId;
   accent_color: string;
@@ -76,6 +78,8 @@ export type TeamRecord = {
   description: string | null;
   logo_path: string | null;
   hero_path: string | null;
+  hero_focal_x: number;
+  hero_focal_y: number;
   theme_mode: ThemeMode;
   accent_preset: AccentPresetId;
   accent_color: string;

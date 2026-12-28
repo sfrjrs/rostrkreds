@@ -32,9 +32,7 @@ export function MediaUploader({
       const prepared = await prepareImage(file, kind);
       let storagePath: string;
       if (isDemoMode()) {
-        storagePath = teamId
-          ? `teams/${userId}/${teamId}/${kind === "logo" ? "logo" : "hero"}/${crypto.randomUUID()}.webp`
-          : `profiles/${userId}/${kind === "avatar" ? "avatar" : kind}/${crypto.randomUUID()}.webp`;
+        storagePath = await blobToDataUrl(prepared.blob, prepared.mimeType);
       } else {
         const supabase = createClient();
         const ext = prepared.mimeType === "image/webp" ? "webp" : "jpg";
@@ -80,4 +78,16 @@ export function MediaUploader({
       />
     </label>
   );
+}
+
+function blobToDataUrl(blob: Blob, mimeType: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read image."));
+    };
+    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.readAsDataURL(blob.type ? blob : new Blob([blob], { type: mimeType }));
+  });
 }

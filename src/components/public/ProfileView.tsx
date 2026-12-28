@@ -31,7 +31,12 @@ export function ProfileView({ data }: { data: PublicProfilePage }) {
           Draft Preview — Only visible to you
         </div>
       ) : null}
-      <HeroBanner path={profile.hero_path} demoPath={profile.handle === "alex-mercer" ? "demo:hero" : undefined} />
+      <HeroBanner
+        path={profile.hero_path}
+        demoPath={profile.handle === "alex-mercer" ? "demo:hero" : undefined}
+        focalX={profile.hero_focal_x}
+        focalY={profile.hero_focal_y}
+      />
       <main id="main" className="rk-shell" style={{ paddingBottom: 64 }}>
         <div className="rk-avatar-overlap">
           <Avatar name={profile.display_name} path={profile.avatar_path} size={88} />

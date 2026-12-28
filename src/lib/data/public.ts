@@ -2,12 +2,12 @@ import { isDemoMode } from "@/lib/env";
 import {
   DEMO_COLLECTION,
   DEMO_PHOTOS,
-  DEMO_PROFILE,
   DEMO_PUBLIC_MEMBERS,
   DEMO_STATS,
-  DEMO_TEAM,
   DEMO_VIDEOS,
 } from "@/lib/demo/sample-data";
+import { getDemoProfile, getDemoTeam } from "@/lib/demo/store";
+import { readFocal } from "@/lib/hero-focal";
 import { createClient } from "@/lib/supabase/server";
 import type {
   CollectionItem,
@@ -32,7 +32,7 @@ function asSpecs(value: unknown): CollectionItem["specs"] {
 }
 
 async function currentUserId(): Promise<string | null> {
-  if (isDemoMode()) return DEMO_PROFILE.user_id;
+  if (isDemoMode()) return getDemoProfile().user_id;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const sub = data?.claims?.sub;
@@ -43,9 +43,10 @@ export async function loadPublicProfile(handle: string): Promise<PublicProfilePa
   const normalized = handle.trim().toLowerCase();
 
   if (isDemoMode()) {
-    if (normalized !== DEMO_PROFILE.handle) return null;
+    const demoProfile = getDemoProfile();
+    if (normalized !== demoProfile.handle) return null;
     return {
-      profile: DEMO_PROFILE,
+      profile: demoProfile,
       stats: DEMO_STATS,
       collection: DEMO_COLLECTION,
       photos: DEMO_PHOTOS,
@@ -77,7 +78,12 @@ export async function loadPublicProfile(handle: string): Promise<PublicProfilePa
   ]);
 
   return {
-    profile: { ...(profile as ProfileRecord), social_links: asSocialLinks(profile.social_links) },
+    profile: {
+      ...(profile as ProfileRecord),
+      social_links: asSocialLinks(profile.social_links),
+      hero_focal_x: readFocal((profile as ProfileRecord).hero_focal_x),
+      hero_focal_y: readFocal((profile as ProfileRecord).hero_focal_y),
+    },
     stats: (stats ?? []) as ProfileStat[],
     collection: ((collection ?? []) as CollectionItem[]).map((item) => ({
       ...item,
@@ -94,9 +100,10 @@ export async function loadPublicTeam(slug: string): Promise<PublicTeamPage | nul
   const normalized = slug.trim().toLowerCase();
 
   if (isDemoMode()) {
-    if (normalized !== DEMO_TEAM.slug) return null;
+    const demoTeam = getDemoTeam();
+    if (normalized !== demoTeam.slug) return null;
     return {
-      team: DEMO_TEAM,
+      team: demoTeam,
       members: DEMO_PUBLIC_MEMBERS,
       isOwner: true,
       isDraftPreview: false,
@@ -175,7 +182,12 @@ export async function loadPublicTeam(slug: string): Promise<PublicTeamPage | nul
   }
 
   return {
-    team: { ...(team as TeamRecord), social_links: asSocialLinks(team.social_links) },
+    team: {
+      ...(team as TeamRecord),
+      social_links: asSocialLinks(team.social_links),
+      hero_focal_x: readFocal((team as TeamRecord).hero_focal_x),
+      hero_focal_y: readFocal((team as TeamRecord).hero_focal_y),
+    },
     members: publicMembers,
     isOwner,
     isDraftPreview: !team.is_published && isOwner,

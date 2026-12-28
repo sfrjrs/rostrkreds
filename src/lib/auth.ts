@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { getDemoProfile } from "@/lib/demo/store";
 import { DEMO_PROFILE } from "@/lib/demo/sample-data";
 
 export async function getSessionUser() {
@@ -24,7 +25,7 @@ export async function requireUser() {
 export async function requireProfile() {
   const user = await requireUser();
   if (isDemoMode()) {
-    return { user, profile: DEMO_PROFILE };
+    return { user, profile: getDemoProfile() };
   }
   const supabase = await createClient();
   const { data: profile } = await supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle();

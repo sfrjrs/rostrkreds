@@ -141,6 +141,11 @@ export const updateTeamSchema = z.object({
   description: z.string().max(1500).nullable(),
 });
 
+export const heroFocalSchema = z.object({
+  x: z.number().finite().min(0, "Focal point must be between 0 and 100.").max(100, "Focal point must be between 0 and 100."),
+  y: z.number().finite().min(0, "Focal point must be between 0 and 100.").max(100, "Focal point must be between 0 and 100."),
+});
+
 export const teamMemberSchema = z.object({
   teamId: z.string().uuid(),
   profileHandle: z.string().optional(),
