@@ -69,14 +69,14 @@ export const signInSchema = z.object({
 
 export const createProfileSchema = z.object({
   handle: handleSchema,
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1, "Display name is required.").max(80),
   rolePreset: z.enum(ROLE_PRESETS),
   ageConfirmed: z.boolean().optional(),
 });
 
 export const updateProfileSchema = z.object({
   handle: handleSchema.optional(),
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1, "Display name is required.").max(80),
   rolePreset: z.enum(ROLE_PRESETS),
   tagline: z.string().max(140).nullable(),
   location: z.string().max(80).nullable(),
@@ -128,13 +128,13 @@ export const videoInputSchema = z.object({
 
 export const createTeamSchema = z.object({
   slug: teamSlugSchema,
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1, "Team name is required.").max(80),
   category: z.string().max(60).nullable().optional(),
 });
 
 export const updateTeamSchema = z.object({
   slug: teamSlugSchema.optional(),
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1, "Team name is required.").max(80),
   category: z.string().max(60).nullable(),
   tagline: z.string().max(140).nullable(),
   location: z.string().max(80).nullable(),

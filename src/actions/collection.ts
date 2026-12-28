@@ -22,7 +22,7 @@ export async function upsertCollectionItem(input: {
   if (parsed.data.specs.length > CAPS.specRows) {
     return { ok: false, error: `Spec rows are limited to ${CAPS.specRows}.` };
   }
-  if (isDemoMode()) return { ok: true, data: { id: parsed.data.id ?? "demo" } };
+  if (isDemoMode()) return { ok: true, data: { id: parsed.data.id ?? crypto.randomUUID() } };
 
   const supabase = await createClient();
   if (!parsed.data.id) {

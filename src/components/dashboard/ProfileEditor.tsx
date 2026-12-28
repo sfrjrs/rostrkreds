@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CAPS } from "@/lib/caps";
 import { collectionTitleFor, ROLE_PRESET_META, ROLE_PRESETS } from "@/lib/presets/role-presets";
 import { SOCIAL_PLATFORMS, defaultSocialLabel, type SocialLink } from "@/lib/validation/links";
 import { moveItem } from "@/lib/utils";
+import { firstFailure } from "@/lib/save-feedback";
 import { updateProfile, updateSocialLinks, updateTheme, saveMediaPath } from "@/actions/profile";
 import { deleteStat, reorderStats, upsertStat } from "@/actions/stats";
 import {
@@ -17,8 +18,10 @@ import {
 import { deletePhoto, registerPhoto, reorderPhotos, updatePhotoCaption } from "@/actions/photos";
 import { addVideo, deleteVideo, reorderVideos, setFeaturedVideo, updateVideo } from "@/actions/videos";
 import { MediaUploader } from "@/components/dashboard/MediaUploader";
-import { SaveBar, type SaveState } from "@/components/dashboard/SaveBar";
+import { SaveBar } from "@/components/dashboard/SaveBar";
+import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
 import { ThemePicker } from "@/components/dashboard/ThemePicker";
+import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 import type { DashboardProfileData } from "@/lib/data/dashboard";
 import type { CollectionItem, SpecRow } from "@/types/domain";
 
@@ -93,33 +96,34 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
       return existing ?? { id: platform, platform, label: defaultSocialLabel(platform), url: "" };
     }),
   );
-  const [state, setState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const save = useSaveFeedback();
 
-  async function save() {
-    setState("saving");
-    const identity = await updateProfile({
-      handle,
-      displayName,
-      rolePreset,
-      tagline,
-      location,
-      bio,
-    });
-    const theme = await updateTheme({ themeMode: mode, accentPreset: preset, accentColor: color });
-    const filled = links.filter((link) => link.url.trim());
-    const social = await updateSocialLinks(filled);
-    if (!identity.ok || !theme.ok || !social.ok) {
-      setError((!identity.ok && identity.error) || (!theme.ok && theme.error) || (!social.ok && social.error) || "Save failed");
-      setState("error");
-      return;
-    }
-    setState("saved");
-    window.setTimeout(() => setState("idle"), 2000);
+  async function persist() {
+    return save.run(() =>
+      firstFailure([
+        () =>
+          updateProfile({
+            handle,
+            displayName,
+            rolePreset,
+            tagline,
+            location,
+            bio,
+          }),
+        () => updateTheme({ themeMode: mode, accentPreset: preset, accentColor: color }),
+        () => updateSocialLinks(links.filter((link) => link.url.trim())),
+      ]),
+    );
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
   }
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <form onSubmit={onSubmit} style={{ display: "grid", gap: 16 }}>
       <div className="rk-card" style={{ padding: 16, borderRadius: 12, display: "grid", gap: 12 }}>
         <h2 className="rk-section-title">Identity</h2>
         <MediaUploader
@@ -138,16 +142,16 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
         />
         <label>
           <span className="rk-label">Display name</span>
-          <input className="rk-input" value={displayName} onChange={(e) => { setDisplayName(e.target.value); setState("dirty"); }} />
+          <input className="rk-input" value={displayName} onChange={(e) => { setDisplayName(e.target.value); save.markDirty(); }} />
         </label>
         <label>
           <span className="rk-label">Handle</span>
-          <input className="rk-input" value={handle} onChange={(e) => { setHandle(e.target.value); setState("dirty"); }} />
+          <input className="rk-input" value={handle} onChange={(e) => { setHandle(e.target.value); save.markDirty(); }} />
           <div className="rk-help">Public URL: /p/{handle || "your-handle"}</div>
         </label>
         <label>
           <span className="rk-label">Role preset</span>
-          <select className="rk-select" value={rolePreset} onChange={(e) => { setRolePreset(e.target.value as typeof rolePreset); setState("dirty"); }}>
+          <select className="rk-select" value={rolePreset} onChange={(e) => { setRolePreset(e.target.value as typeof rolePreset); save.markDirty(); }}>
             {ROLE_PRESETS.map((presetId) => (
               <option key={presetId} value={presetId}>
                 {ROLE_PRESET_META[presetId].label}
@@ -157,15 +161,15 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
         </label>
         <label>
           <span className="rk-label">Tagline</span>
-          <input className="rk-input" value={tagline} maxLength={140} onChange={(e) => { setTagline(e.target.value); setState("dirty"); }} />
+          <input className="rk-input" value={tagline} maxLength={140} onChange={(e) => { setTagline(e.target.value); save.markDirty(); }} />
         </label>
         <label>
           <span className="rk-label">Location</span>
-          <input className="rk-input" value={location} maxLength={80} onChange={(e) => { setLocation(e.target.value); setState("dirty"); }} />
+          <input className="rk-input" value={location} maxLength={80} onChange={(e) => { setLocation(e.target.value); save.markDirty(); }} />
         </label>
         <label>
           <span className="rk-label">Bio</span>
-          <textarea className="rk-textarea" value={bio} maxLength={1500} onChange={(e) => { setBio(e.target.value); setState("dirty"); }} />
+          <textarea className="rk-textarea" value={bio} maxLength={1500} onChange={(e) => { setBio(e.target.value); save.markDirty(); }} />
           <div className="rk-help tabular">{bio.length} / 1500</div>
         </label>
       </div>
@@ -177,7 +181,7 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
           setMode(next.mode);
           setPreset(next.preset as typeof preset);
           setColor(next.color);
-          setState("dirty");
+          save.markDirty();
         }}
       />
       <div className="rk-card" style={{ padding: 16, borderRadius: 12, display: "grid", gap: 12 }}>
@@ -193,43 +197,52 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
                 const next = [...links];
                 next[index] = { ...link, url: e.target.value };
                 setLinks(next);
-                setState("dirty");
+                save.markDirty();
               }}
             />
           </label>
         ))}
       </div>
-      <SaveBar state={state} error={error} onSave={save} />
-    </div>
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 }
 
 function StatsTab({ data }: { data: DashboardProfileData }) {
   const [stats, setStats] = useState(data.stats);
-  const [state, setState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const save = useSaveFeedback();
+  const remove = useSaveFeedback({ successMessage: "Deleted", errorFallback: "Could not delete that stat." });
 
-  async function save() {
-    setState("saving");
-    for (const stat of stats) {
-      const result = await upsertStat({ id: stat.id.startsWith("new-") ? undefined : stat.id, label: stat.label, value: stat.value });
-      if (!result.ok) {
-        setError(result.error);
-        setState("error");
-        return;
+  async function persist() {
+    return save.run(async () => {
+      const orderedIds: string[] = [];
+      for (const stat of stats) {
+        const tempId = stat.id;
+        const result = await upsertStat({
+          id: tempId.startsWith("new-") ? undefined : tempId,
+          label: stat.label,
+          value: stat.value,
+        });
+        if (!result.ok) return result;
+        const realId = result.data?.id;
+        if (!realId) return { ok: false, error: "Could not save stat." };
+        orderedIds.push(realId);
+        if (realId !== tempId) {
+          setStats((current) => current.map((row) => (row.id === tempId ? { ...row, id: realId } : row)));
+        }
       }
-    }
-    const reorder = await reorderStats(stats.filter((stat) => !stat.id.startsWith("new-")).map((stat) => stat.id));
-    if (!reorder.ok) {
-      setError(reorder.error);
-      setState("error");
-      return;
-    }
-    setState("saved");
+      return reorderStats(orderedIds);
+    });
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
   }
 
   return (
-    <div>
+    <form onSubmit={onSubmit}>
       {stats.length === 0 ? <EmptyCard text="No stats yet." action="Add a stat" onClick={() => add()} /> : null}
       <div style={{ display: "grid", gap: 8 }}>
         {stats.map((stat, index) => (
@@ -237,33 +250,41 @@ function StatsTab({ data }: { data: DashboardProfileData }) {
             <input className="rk-input" value={stat.label} onChange={(e) => update(index, { label: e.target.value })} />
             <input className="rk-input" value={stat.value} onChange={(e) => update(index, { value: e.target.value })} />
             <RowActions
-              onUp={() => { setStats(moveItem(stats, index, -1)); setState("dirty"); }}
-              onDown={() => { setStats(moveItem(stats, index, 1)); setState("dirty"); }}
-              onDelete={async () => {
-                if (!stat.id.startsWith("new-")) await deleteStat(stat.id);
-                setStats(stats.filter((item) => item.id !== stat.id));
+              onUp={() => { setStats(moveItem(stats, index, -1)); save.markDirty(); }}
+              onDown={() => { setStats(moveItem(stats, index, 1)); save.markDirty(); }}
+              onDelete={() => {
+                void remove.run(async () => {
+                  if (!stat.id.startsWith("new-")) {
+                    const result = await deleteStat(stat.id);
+                    if (!result.ok) return result;
+                  }
+                  setStats((current) => current.filter((item) => item.id !== stat.id));
+                  return { ok: true };
+                });
               }}
+              deletePending={remove.pending}
             />
           </div>
         ))}
       </div>
+      <InlineSaveStatus status={remove.status} error={remove.error} announcement={remove.announcement} successLabel="Deleted" />
       <button type="button" className="rk-btn rk-btn-secondary" disabled={stats.length >= CAPS.stats} onClick={add} style={{ marginTop: 12 }}>
         Add stat ({stats.length} of {CAPS.stats})
       </button>
-      <SaveBar state={state} error={error} onSave={save} />
-    </div>
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 
   function update(index: number, patch: Partial<(typeof stats)[number]>) {
     const next = [...stats];
     next[index] = { ...next[index], ...patch };
     setStats(next);
-    setState("dirty");
+    save.markDirty();
   }
   function add() {
     if (stats.length >= CAPS.stats) return;
     setStats([...stats, { id: `new-${crypto.randomUUID()}`, profile_id: data.profile.id, label: "", value: "", sort_order: stats.length }]);
-    setState("dirty");
+    save.markDirty();
   }
 }
 
@@ -271,42 +292,49 @@ function ShowcaseTab({ data }: { data: DashboardProfileData }) {
   const [title, setTitle] = useState(data.profile.collection_title ?? "");
   const [items, setItems] = useState(data.collection);
   const [editing, setEditing] = useState<CollectionItem | null>(items[0] ?? null);
-  const [state, setState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const save = useSaveFeedback();
+  const remove = useSaveFeedback({ successMessage: "Deleted", errorFallback: "Could not delete that item." });
   const noun = ROLE_PRESET_META[data.profile.role_preset].collectionNoun;
 
-  async function save() {
-    setState("saving");
-    const titleResult = await updateCollectionTitle(title || null);
-    if (!titleResult.ok) {
-      setError(titleResult.error);
-      setState("error");
-      return;
-    }
-    for (const item of items) {
-      const result = await upsertCollectionItem({
-        id: item.id.startsWith("new-") ? undefined : item.id,
-        title: item.title,
-        category: item.category,
-        note: item.note,
-        photoPath: item.photo_path,
-        specs: item.specs,
-      });
-      if (!result.ok) {
-        setError(result.error);
-        setState("error");
-        return;
+  async function persist() {
+    return save.run(async () => {
+      const titleResult = await updateCollectionTitle(title || null);
+      if (!titleResult.ok) return titleResult;
+      const orderedIds: string[] = [];
+      for (const item of items) {
+        const tempId = item.id;
+        const result = await upsertCollectionItem({
+          id: tempId.startsWith("new-") ? undefined : tempId,
+          title: item.title,
+          category: item.category,
+          note: item.note,
+          photoPath: item.photo_path,
+          specs: item.specs,
+        });
+        if (!result.ok) return result;
+        const realId = result.data?.id;
+        if (!realId) return { ok: false, error: "Could not save item." };
+        orderedIds.push(realId);
+        if (realId !== tempId) {
+          setItems((current) => current.map((row) => (row.id === tempId ? { ...row, id: realId } : row)));
+          setEditing((current) => (current?.id === tempId ? { ...current, id: realId } : current));
+        }
       }
-    }
-    await reorderCollectionItems(items.filter((item) => !item.id.startsWith("new-")).map((item) => item.id));
-    setState("saved");
+      return reorderCollectionItems(orderedIds);
+    });
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
   }
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <form onSubmit={onSubmit} style={{ display: "grid", gap: 16 }}>
       <label>
         <span className="rk-label">Custom section title</span>
-        <input className="rk-input" value={title} maxLength={60} onChange={(e) => { setTitle(e.target.value); setState("dirty"); }} />
+        <input className="rk-input" value={title} maxLength={60} onChange={(e) => { setTitle(e.target.value); save.markDirty(); }} />
         <div className="rk-help">Empty uses {collectionTitleFor(data.profile.role_preset, null)}.</div>
       </label>
       {items.length === 0 ? (
@@ -328,15 +356,24 @@ function ShowcaseTab({ data }: { data: DashboardProfileData }) {
           </button>
           <div className="rk-help">{item.category} · {item.specs.length} specs</div>
           <RowActions
-            onUp={() => { setItems(moveItem(items, index, -1)); setState("dirty"); }}
-            onDown={() => { setItems(moveItem(items, index, 1)); setState("dirty"); }}
-            onDelete={async () => {
-              if (!item.id.startsWith("new-")) await deleteCollectionItem(item.id);
-              setItems(items.filter((row) => row.id !== item.id));
+            onUp={() => { setItems(moveItem(items, index, -1)); save.markDirty(); }}
+            onDown={() => { setItems(moveItem(items, index, 1)); save.markDirty(); }}
+            onDelete={() => {
+              void remove.run(async () => {
+                if (!item.id.startsWith("new-")) {
+                  const result = await deleteCollectionItem(item.id);
+                  if (!result.ok) return result;
+                }
+                setItems((current) => current.filter((row) => row.id !== item.id));
+                setEditing((current) => (current?.id === item.id ? null : current));
+                return { ok: true };
+              });
             }}
+            deletePending={remove.pending}
           />
         </div>
       ))}
+      <InlineSaveStatus status={remove.status} error={remove.error} announcement={remove.announcement} successLabel="Deleted" />
       <button type="button" className="rk-btn rk-btn-secondary" disabled={items.length >= CAPS.collectionItems} onClick={add}>
         Add item ({items.length} of {CAPS.collectionItems})
       </button>
@@ -347,12 +384,17 @@ function ShowcaseTab({ data }: { data: DashboardProfileData }) {
           onChange={(next) => {
             setEditing(next);
             setItems(items.map((item) => (item.id === next.id ? next : item)));
-            setState("dirty");
+            save.markDirty();
           }}
         />
       ) : null}
-      <SaveBar state={state} error={error} onSave={save} label={`Save ${collectionTitleFor(data.profile.role_preset, title)}`} />
-    </div>
+      <SaveBar
+        state={save.status}
+        error={save.error}
+        announcement={save.announcement}
+        label={`Save ${collectionTitleFor(data.profile.role_preset, title)}`}
+      />
+    </form>
   );
 
   function add() {
@@ -369,7 +411,7 @@ function ShowcaseTab({ data }: { data: DashboardProfileData }) {
     };
     setItems([...items, item]);
     setEditing(item);
-    setState("dirty");
+    save.markDirty();
   }
 }
 
@@ -435,10 +477,26 @@ function ItemEditor({
 
 function PhotosTab({ data }: { data: DashboardProfileData }) {
   const [photos, setPhotos] = useState(data.photos);
-  const [state, setState] = useState<SaveState>("idle");
+  const save = useSaveFeedback();
+  const remove = useSaveFeedback({ successMessage: "Deleted", errorFallback: "Could not delete that photo." });
+
+  async function persist() {
+    return save.run(() =>
+      firstFailure([
+        ...photos.map((photo) => () => updatePhotoCaption(photo.id, photo.caption)),
+        () => reorderPhotos(photos.map((photo) => photo.id)),
+      ]),
+    );
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
+  }
 
   return (
-    <div>
+    <form onSubmit={onSubmit}>
       <p className="rk-help tabular">{photos.length} of {CAPS.photos}</p>
       <MediaUploader
         label="Add photos"
@@ -446,9 +504,16 @@ function PhotosTab({ data }: { data: DashboardProfileData }) {
         path=""
         userId={data.profile.user_id}
         onUploaded={async (path, width, height) => {
-          if (photos.length >= CAPS.photos) return;
-          await registerPhoto({ storagePath: path, width, height });
-          setPhotos([...photos, { id: crypto.randomUUID(), profile_id: data.profile.id, storage_path: path, caption: null, width, height, sort_order: photos.length }]);
+          if (photos.length >= CAPS.photos) return { ok: false, error: `Gallery photos are limited to ${CAPS.photos}.` };
+          const result = await registerPhoto({ storagePath: path, width, height });
+          if (!result.ok) return result;
+          const photoId = result.data?.id;
+          if (!photoId) return { ok: false, error: "Could not add photo." };
+          setPhotos((current) => [
+            ...current,
+            { id: photoId, profile_id: data.profile.id, storage_path: path, caption: null, width, height, sort_order: current.length },
+          ]);
+          return result;
         }}
       />
       <div className="rk-gallery" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 16 }}>
@@ -463,29 +528,28 @@ function PhotosTab({ data }: { data: DashboardProfileData }) {
                 const next = [...photos];
                 next[index] = { ...photo, caption: e.target.value };
                 setPhotos(next);
-                setState("dirty");
+                save.markDirty();
               }}
             />
             <RowActions
-              onUp={() => setPhotos(moveItem(photos, index, -1))}
-              onDown={() => setPhotos(moveItem(photos, index, 1))}
-              onDelete={async () => {
-                await deletePhoto(photo.id);
-                setPhotos(photos.filter((item) => item.id !== photo.id));
+              onUp={() => { setPhotos(moveItem(photos, index, -1)); save.markDirty(); }}
+              onDown={() => { setPhotos(moveItem(photos, index, 1)); save.markDirty(); }}
+              onDelete={() => {
+                void remove.run(async () => {
+                  const result = await deletePhoto(photo.id);
+                  if (!result.ok) return result;
+                  setPhotos((current) => current.filter((item) => item.id !== photo.id));
+                  return result;
+                });
               }}
+              deletePending={remove.pending}
             />
           </div>
         ))}
       </div>
-      <SaveBar
-        state={state}
-        onSave={async () => {
-          for (const photo of photos) await updatePhotoCaption(photo.id, photo.caption);
-          await reorderPhotos(photos.map((photo) => photo.id));
-          setState("saved");
-        }}
-      />
-    </div>
+      <InlineSaveStatus status={remove.status} error={remove.error} announcement={remove.announcement} successLabel="Deleted" />
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 }
 
@@ -493,11 +557,28 @@ function ReelsTab({ data }: { data: DashboardProfileData }) {
   const [videos, setVideos] = useState(data.videos);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
-  const [state, setState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const save = useSaveFeedback();
+  const add = useSaveFeedback({ successMessage: "Added", errorFallback: "Could not add that reel." });
+  const feature = useSaveFeedback({ successMessage: "Saved", errorFallback: "Could not update the featured reel." });
+  const remove = useSaveFeedback({ successMessage: "Deleted", errorFallback: "Could not delete that reel." });
+
+  async function persist() {
+    return save.run(() =>
+      firstFailure([
+        ...videos.map((video) => () => updateVideo({ id: video.id, title: video.title, caption: video.caption })),
+        () => reorderVideos(videos.map((video) => video.id)),
+      ]),
+    );
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
+  }
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
       <label>
         <span className="rk-label">YouTube URL</span>
         <input
@@ -505,10 +586,7 @@ function ReelsTab({ data }: { data: DashboardProfileData }) {
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);
-            if (error) {
-              setError(null);
-              setState("idle");
-            }
+            if (add.status === "error") add.markDirty();
           }}
           placeholder="https://www.youtube.com/watch?v="
         />
@@ -517,82 +595,111 @@ function ReelsTab({ data }: { data: DashboardProfileData }) {
         <span className="rk-label">Title</span>
         <input className="rk-input" value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <button
+      <SaveButton
         type="button"
         className="rk-btn rk-btn-secondary"
+        pending={add.pending}
+        pendingLabel="Adding…"
+        idleLabel={`Add reel (${videos.length} of ${CAPS.videos})`}
         disabled={videos.length >= CAPS.videos}
-        onClick={async () => {
-          const result = await addVideo({ urlOrId: url, title: title || "Highlight reel" });
-          if (!result.ok || !result.data) {
-            setError(result.ok ? "Could not add reel." : result.error);
-            setState("error");
-            return;
-          }
-          setVideos((current) => [
-            ...current,
-            {
-              ...result.data!,
-              is_featured: current.length === 0,
-              sort_order: current.length,
-            },
-          ]);
-          setError(null);
-          setState("idle");
-          setUrl("");
-          setTitle("");
+        onClick={() => {
+          if (add.pending) return;
+          void add.run(async () => {
+            const result = await addVideo({ urlOrId: url, title: title || "Highlight reel" });
+            if (!result.ok || !result.data) {
+              return { ok: false, error: result.ok ? "Could not add reel." : result.error };
+            }
+            setVideos((current) => [
+              ...current,
+              {
+                ...result.data!,
+                is_featured: current.length === 0,
+                sort_order: current.length,
+              },
+            ]);
+            setUrl("");
+            setTitle("");
+            return { ok: true };
+          });
         }}
       >
         Add reel ({videos.length} of {CAPS.videos})
-      </button>
+      </SaveButton>
+      <InlineSaveStatus status={add.status} error={add.error} announcement={add.announcement} successLabel="Added" />
       {videos.map((video, index) => (
         <div key={video.id} className="rk-card" style={{ padding: 12, borderRadius: 12 }}>
           <input className="rk-input" value={video.title} onChange={(e) => {
             const next = [...videos];
             next[index] = { ...video, title: e.target.value };
             setVideos(next);
-            setState("dirty");
+            save.markDirty();
           }} />
           <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 44 }}>
             <input
               type="radio"
               name="featured"
               checked={video.is_featured}
+              disabled={feature.pending}
               onChange={() => {
+                const previous = videos;
                 setVideos(videos.map((item) => ({ ...item, is_featured: item.id === video.id })));
-                void setFeaturedVideo(video.id);
+                void feature.run(async () => {
+                  const result = await setFeaturedVideo(video.id);
+                  if (!result.ok) {
+                    setVideos(previous);
+                    return result;
+                  }
+                  return result;
+                });
               }}
             />
             Featured
           </label>
           <RowActions
-            onUp={() => setVideos(moveItem(videos, index, -1))}
-            onDown={() => setVideos(moveItem(videos, index, 1))}
-            onDelete={async () => {
-              await deleteVideo(video.id);
-              setVideos(videos.filter((item) => item.id !== video.id));
+            onUp={() => { setVideos(moveItem(videos, index, -1)); save.markDirty(); }}
+            onDown={() => { setVideos(moveItem(videos, index, 1)); save.markDirty(); }}
+            onDelete={() => {
+              void remove.run(async () => {
+                const result = await deleteVideo(video.id);
+                if (!result.ok) return result;
+                setVideos((current) => current.filter((item) => item.id !== video.id));
+                return result;
+              });
             }}
+            deletePending={remove.pending}
           />
         </div>
       ))}
-      <SaveBar
-        state={state}
-        error={error}
-        onSave={async () => {
-          for (const video of videos) await updateVideo({ id: video.id, title: video.title, caption: video.caption });
-          await reorderVideos(videos.map((video) => video.id));
-          setState("saved");
-        }}
-      />
-    </div>
+      <InlineSaveStatus status={feature.status} error={feature.error} announcement={feature.announcement} />
+      <InlineSaveStatus status={remove.status} error={remove.error} announcement={remove.announcement} successLabel="Deleted" />
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 }
 
-function RowActions({ onUp, onDown, onDelete }: { onUp: () => void; onDown: () => void; onDelete: () => void }) {
+function RowActions({
+  onUp,
+  onDown,
+  onDelete,
+  deletePending = false,
+}: {
+  onUp: () => void;
+  onDown: () => void;
+  onDelete: () => void;
+  deletePending?: boolean;
+}) {
   return (
-    <div style={{ display: "flex", gap: 8 }}>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <button type="button" className="rk-btn rk-btn-secondary" onClick={onUp}>Move up</button>
       <button type="button" className="rk-btn rk-btn-secondary" onClick={onDown}>Move down</button>
-      <button type="button" className="rk-btn rk-btn-secondary" onClick={onDelete}>Delete</button>
+      <SaveButton
+        type="button"
+        className="rk-btn rk-btn-secondary"
+        pending={deletePending}
+        pendingLabel="Deleting…"
+        idleLabel="Delete"
+        onClick={onDelete}
+      />
     </div>
   );
 }
