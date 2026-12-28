@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { prepareImage } from "@/lib/media/prepare-image";
 import { isDemoMode } from "@/lib/env";
+import { isFailedResult, type SaveActionResult } from "@/lib/save-feedback";
+import { InlineSaveStatus } from "@/components/dashboard/SaveFeedback";
+import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 
 export function MediaUploader({
   label,
@@ -18,41 +21,38 @@ export function MediaUploader({
   path: string;
   userId: string;
   teamId?: string;
-  onUploaded: (storagePath: string, width: number, height: number) => Promise<unknown> | unknown;
+  onUploaded: (storagePath: string, width: number, height: number) => Promise<SaveActionResult> | SaveActionResult;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const upload = useSaveFeedback({ successMessage: "Uploaded", errorFallback: "Upload failed." });
+  const [previewPath, setPreviewPath] = useState(path);
 
   async function onFile(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
+    if (!file || upload.pending) return;
+    await upload.run(async () => {
       const prepared = await prepareImage(file, kind);
+      let storagePath: string;
       if (isDemoMode()) {
-        const demoPath = teamId
+        storagePath = teamId
           ? `teams/${userId}/${teamId}/${kind === "logo" ? "logo" : "hero"}/${crypto.randomUUID()}.webp`
           : `profiles/${userId}/${kind === "avatar" ? "avatar" : kind}/${crypto.randomUUID()}.webp`;
-        await onUploaded(demoPath, prepared.width, prepared.height);
-        return;
+      } else {
+        const supabase = createClient();
+        const ext = prepared.mimeType === "image/webp" ? "webp" : "jpg";
+        const id = crypto.randomUUID();
+        storagePath = teamId
+          ? `teams/${userId}/${teamId}/${kind === "logo" ? "logo" : "hero"}/${id}.${ext}`
+          : `profiles/${userId}/${kind === "avatar" ? "avatar" : kind}/${id}.${ext}`;
+        const { error: uploadError } = await supabase.storage.from("public-media").upload(storagePath, prepared.blob, {
+          contentType: prepared.mimeType,
+          upsert: false,
+        });
+        if (uploadError) throw uploadError;
       }
-      const supabase = createClient();
-      const ext = prepared.mimeType === "image/webp" ? "webp" : "jpg";
-      const id = crypto.randomUUID();
-      const storagePath = teamId
-        ? `teams/${userId}/${teamId}/${kind === "logo" ? "logo" : "hero"}/${id}.${ext}`
-        : `profiles/${userId}/${kind === "avatar" ? "avatar" : kind}/${id}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("public-media").upload(storagePath, prepared.blob, {
-        contentType: prepared.mimeType,
-        upsert: false,
-      });
-      if (uploadError) throw uploadError;
-      await onUploaded(storagePath, prepared.width, prepared.height);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setBusy(false);
-    }
+      const saved = await onUploaded(storagePath, prepared.width, prepared.height);
+      if (isFailedResult(saved)) return saved;
+      setPreviewPath(storagePath);
+      return { ok: true };
+    }, { successMessage: "Uploaded" });
   }
 
   return (
@@ -61,11 +61,23 @@ export function MediaUploader({
       <input
         type="file"
         accept="image/png,image/jpeg,image/webp"
-        disabled={busy}
-        onChange={(event) => onFile(event.target.files?.[0])}
+        disabled={upload.pending}
+        aria-busy={upload.pending}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          void onFile(file);
+        }}
       />
-      <div className="rk-help">{busy ? "Uploading…" : path ? "Replace image" : "PNG, JPEG, or WebP up to 5 MB"}</div>
-      {error ? <div className="rk-error">{error}</div> : null}
+      <div className="rk-help">
+        {upload.pending ? "Uploading…" : previewPath ? "Replace image" : "PNG, JPEG, or WebP up to 5 MB"}
+      </div>
+      <InlineSaveStatus
+        status={upload.status}
+        error={upload.error}
+        announcement={upload.announcement}
+        successLabel="Uploaded"
+      />
     </label>
   );
 }

@@ -1,9 +1,13 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { togglePublish } from "@/actions/profile";
+import { toggleTeamPublish } from "@/actions/teams";
+import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
+import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 import type { ProfileRecord, TeamRecord } from "@/types/domain";
 
 export function DashboardChrome({
@@ -23,7 +27,14 @@ export function DashboardChrome({
     : subject;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [published, setPublished] = useState(current.published);
+  const publish = useSaveFeedback({ errorFallback: "Could not update publish status." });
   const publicUrl = current.href;
+  const isPublished = published;
+
+  useEffect(() => {
+    setPublished(current.published);
+  }, [current.published, current.type, activeTeam?.id]);
 
   return (
     <header
@@ -54,18 +65,26 @@ export function DashboardChrome({
           ) : null}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span className="rk-pill" style={{ background: subject.published ? "#dcfce7" : "#f1f1ef" }}>
-            {current.published ? "Published" : "Draft"}
+          <span className="rk-pill" style={{ background: isPublished ? "#dcfce7" : "#f1f1ef" }}>
+            {isPublished ? "Published" : "Draft"}
           </span>
-          {current.type === "profile" ? (
-            <button
-              type="button"
-              className="rk-btn rk-btn-secondary"
-              onClick={() => togglePublish(!current.published)}
-            >
-              {current.published ? "Unpublish" : "Publish"}
-            </button>
-          ) : null}
+          <SaveButton
+            type="button"
+            className="rk-btn rk-btn-secondary"
+            pending={publish.pending}
+            pendingLabel={isPublished ? "Unpublishing…" : "Publishing…"}
+            idleLabel={isPublished ? "Unpublish" : "Publish"}
+            onClick={() => {
+              if (publish.pending) return;
+              const next = !isPublished;
+              const action = current.type === "team" && activeTeam
+                ? () => toggleTeamPublish(activeTeam.id, next)
+                : () => togglePublish(next);
+              void publish.run(action, { successMessage: next ? "Published" : "Saved as draft" }).then((result) => {
+                if (result.ok) setPublished(next);
+              });
+            }}
+          />
           <a className="rk-btn rk-btn-secondary" href={publicUrl} target="_blank" rel="noreferrer">
             Live preview
           </a>
@@ -80,6 +99,12 @@ export function DashboardChrome({
           >
             {copied ? "Copied!" : "Copy URL"}
           </button>
+          <InlineSaveStatus
+            status={publish.status}
+            error={publish.error}
+            announcement={publish.announcement}
+            successLabel={isPublished ? "Published" : "Saved as draft"}
+          />
         </div>
       </div>
     </header>

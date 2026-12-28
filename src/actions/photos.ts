@@ -13,12 +13,12 @@ export async function registerPhoto(input: {
   width: number;
   height: number;
   caption?: string | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ id: string }>> {
   const { user, profile } = await requireProfile();
   if (!isOwnedProfileStoragePath(input.storagePath, user.id)) {
     return { ok: false, error: "Invalid storage path." };
   }
-  if (isDemoMode()) return { ok: true };
+  if (isDemoMode()) return { ok: true, data: { id: crypto.randomUUID() } };
   const supabase = await createClient();
   const { count } = await supabase
     .from("profile_photos")
@@ -27,17 +27,21 @@ export async function registerPhoto(input: {
   if ((count ?? 0) >= CAPS.photos) {
     return { ok: false, error: `Gallery photos are limited to ${CAPS.photos}.` };
   }
-  const { error } = await supabase.from("profile_photos").insert({
-    profile_id: profile.id,
-    storage_path: input.storagePath,
-    width: input.width,
-    height: input.height,
-    caption: input.caption ?? null,
-    sort_order: count ?? 0,
-  });
-  if (error) return { ok: false, error: error.message };
+  const { data, error } = await supabase
+    .from("profile_photos")
+    .insert({
+      profile_id: profile.id,
+      storage_path: input.storagePath,
+      width: input.width,
+      height: input.height,
+      caption: input.caption ?? null,
+      sort_order: count ?? 0,
+    })
+    .select("id")
+    .single();
+  if (error || !data) return { ok: false, error: error?.message ?? "Could not add photo." };
   revalidatePath(`/p/${profile.handle}`);
-  return { ok: true };
+  return { ok: true, data: { id: data.id } };
 }
 
 export async function updatePhotoCaption(id: string, caption: string | null): Promise<ActionResult> {

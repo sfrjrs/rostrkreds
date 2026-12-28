@@ -1,9 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { addTeamMember, removeTeamMember, toggleTeamPublish, updateTeam, updateTeamMember, updateTeamSocialLinks, updateTeamTheme } from "@/actions/teams";
-import { SaveBar, type SaveState } from "@/components/dashboard/SaveBar";
+import React, { useState, type FormEvent } from "react";
+import {
+  addTeamMember,
+  removeTeamMember,
+  reorderTeamMembers,
+  toggleTeamPublish,
+  updateTeam,
+  updateTeamMember,
+  updateTeamSocialLinks,
+  updateTeamTheme,
+} from "@/actions/teams";
+import { SaveBar } from "@/components/dashboard/SaveBar";
+import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
 import { ThemePicker } from "@/components/dashboard/ThemePicker";
+import { useSaveFeedback } from "@/hooks/useSaveFeedback";
+import { firstFailure } from "@/lib/save-feedback";
 import { SOCIAL_PLATFORMS, defaultSocialLabel, type SocialLink } from "@/lib/validation/links";
 import { moveItem } from "@/lib/utils";
 import type { TeamMemberRecord, TeamRecord } from "@/types/domain";
@@ -49,6 +61,7 @@ function TeamTab({ team }: { team: TeamRecord }) {
   const [location, setLocation] = useState(team.location ?? "");
   const [tagline, setTagline] = useState(team.tagline ?? "");
   const [description, setDescription] = useState(team.description ?? "");
+  const [published, setPublished] = useState(team.is_published);
   const [links, setLinks] = useState<SocialLink[]>(() =>
     SOCIAL_PLATFORMS.map((platform) => team.social_links.find((link) => link.platform === platform) ?? {
       id: platform,
@@ -57,17 +70,35 @@ function TeamTab({ team }: { team: TeamRecord }) {
       url: "",
     }),
   );
-  const [state, setState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const save = useSaveFeedback();
+  const publish = useSaveFeedback({
+    successMessage: published ? "Saved as draft" : "Published",
+    errorFallback: "Could not update publish status.",
+  });
+
+  async function persist() {
+    return save.run(() =>
+      firstFailure([
+        () => updateTeam(team.id, { slug, name, category, tagline, location, description }),
+        () => updateTeamSocialLinks(team.id, links.filter((link) => link.url.trim())),
+      ]),
+    );
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
+  }
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <label><span className="rk-label">Team name</span><input className="rk-input" value={name} onChange={(e) => { setName(e.target.value); setState("dirty"); }} /></label>
-      <label><span className="rk-label">Slug</span><input className="rk-input" value={slug} onChange={(e) => { setSlug(e.target.value); setState("dirty"); }} /></label>
-      <label><span className="rk-label">Category</span><input className="rk-input" value={category} maxLength={60} onChange={(e) => { setCategory(e.target.value); setState("dirty"); }} /></label>
-      <label><span className="rk-label">Location</span><input className="rk-input" value={location} onChange={(e) => { setLocation(e.target.value); setState("dirty"); }} /></label>
-      <label><span className="rk-label">Tagline</span><input className="rk-input" value={tagline} onChange={(e) => { setTagline(e.target.value); setState("dirty"); }} /></label>
-      <label><span className="rk-label">Description</span><textarea className="rk-textarea" value={description} onChange={(e) => { setDescription(e.target.value); setState("dirty"); }} /></label>
+    <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
+      <label><span className="rk-label">Team name</span><input className="rk-input" value={name} onChange={(e) => { setName(e.target.value); save.markDirty(); }} /></label>
+      <label><span className="rk-label">Slug</span><input className="rk-input" value={slug} onChange={(e) => { setSlug(e.target.value); save.markDirty(); }} /></label>
+      <label><span className="rk-label">Category</span><input className="rk-input" value={category} maxLength={60} onChange={(e) => { setCategory(e.target.value); save.markDirty(); }} /></label>
+      <label><span className="rk-label">Location</span><input className="rk-input" value={location} onChange={(e) => { setLocation(e.target.value); save.markDirty(); }} /></label>
+      <label><span className="rk-label">Tagline</span><input className="rk-input" value={tagline} onChange={(e) => { setTagline(e.target.value); save.markDirty(); }} /></label>
+      <label><span className="rk-label">Description</span><textarea className="rk-textarea" value={description} onChange={(e) => { setDescription(e.target.value); save.markDirty(); }} /></label>
       {links.map((link, index) => (
         <label key={link.platform}>
           <span className="rk-label">{defaultSocialLabel(link.platform)}</span>
@@ -75,29 +106,34 @@ function TeamTab({ team }: { team: TeamRecord }) {
             const next = [...links];
             next[index] = { ...link, url: e.target.value };
             setLinks(next);
-            setState("dirty");
+            save.markDirty();
           }} />
         </label>
       ))}
-      <button type="button" className="rk-btn rk-btn-secondary" onClick={() => toggleTeamPublish(team.id, !team.is_published)}>
-        {team.is_published ? "Switch to draft" : "Publish team"}
-      </button>
-      <SaveBar
-        state={state}
-        error={error}
-        onSave={async () => {
-          setState("saving");
-          const result = await updateTeam(team.id, { slug, name, category, tagline, location, description });
-          const social = await updateTeamSocialLinks(team.id, links.filter((link) => link.url.trim()));
-          if (!result.ok || !social.ok) {
-            setError((!result.ok && result.error) || (!social.ok && social.error) || "Save failed");
-            setState("error");
-            return;
-          }
-          setState("saved");
+      <SaveButton
+        type="button"
+        className="rk-btn rk-btn-secondary"
+        pending={publish.pending}
+        pendingLabel={published ? "Unpublishing…" : "Publishing…"}
+        idleLabel={published ? "Switch to draft" : "Publish team"}
+        onClick={() => {
+          if (publish.pending) return;
+          const next = !published;
+          void publish.run(() => toggleTeamPublish(team.id, next), {
+            successMessage: next ? "Published" : "Saved as draft",
+          }).then((result) => {
+            if (result.ok) setPublished(next);
+          });
         }}
       />
-    </div>
+      <InlineSaveStatus
+        status={publish.status}
+        error={publish.error}
+        announcement={publish.announcement}
+        successLabel={published ? "Published" : "Saved as draft"}
+      />
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 }
 
@@ -107,20 +143,42 @@ function RosterTab({ team, members: initial }: { team: TeamRecord; members: Team
   const [displayName, setDisplayName] = useState("");
   const [roleGroup, setRoleGroup] = useState("Drivers");
   const [roleLabel, setRoleLabel] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const add = useSaveFeedback({ successMessage: "Added", errorFallback: "Could not add that member." });
+  const save = useSaveFeedback();
+  const remove = useSaveFeedback({ successMessage: "Removed", errorFallback: "Could not remove that member." });
+
+  async function persist() {
+    return save.run(() =>
+      firstFailure([
+        ...members.map((member) => () =>
+          updateTeamMember({
+            id: member.id,
+            teamId: team.id,
+            roleGroup: member.role_group,
+            roleLabel: member.role_label,
+            displayName: member.display_name,
+          }),
+        ),
+        () => reorderTeamMembers(team.id, members.map((member) => member.id)),
+      ]),
+    );
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void persist();
+  }
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <div className="rk-card" style={{ padding: 16, borderRadius: 12, display: "grid", gap: 8 }}>
-        <h2 className="rk-section-title">Add member</h2>
-        <input className="rk-input" placeholder="Profile handle" value={handle} onChange={(e) => setHandle(e.target.value)} />
-        <input className="rk-input" placeholder="Or unlinked display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-        <input className="rk-input" placeholder="Role group" value={roleGroup} onChange={(e) => setRoleGroup(e.target.value)} />
-        <input className="rk-input" placeholder="Role label, e.g. Driver · #27" value={roleLabel} onChange={(e) => setRoleLabel(e.target.value)} />
-        <button
-          type="button"
-          className="rk-btn rk-btn-primary"
-          onClick={async () => {
+      <form
+        className="rk-card"
+        style={{ padding: 16, borderRadius: 12, display: "grid", gap: 8 }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (add.pending) return;
+          void add.run(async () => {
             const result = await addTeamMember({
               teamId: team.id,
               profileHandle: handle || undefined,
@@ -129,41 +187,63 @@ function RosterTab({ team, members: initial }: { team: TeamRecord; members: Team
               roleLabel,
             });
             if (!result.ok || !result.data) {
-              setError(result.ok ? "Could not add member." : result.error);
-              return;
+              return { ok: false, error: result.ok ? "Could not add member." : result.error };
             }
             setMembers((current) => [...current, result.data!]);
-            setError(null);
             setHandle("");
             setDisplayName("");
             setRoleLabel("");
-          }}
-        >
-          Add member
-        </button>
-        {error ? <div className="rk-error">{error}</div> : null}
-      </div>
-      {members.map((member, index) => (
-        <div key={member.id} className="rk-card" style={{ padding: 12, borderRadius: 12 }}>
-          <strong>{member.display_name || "Linked profile"}</strong>
-          <div className="rk-help">{member.profile_id ? "Linked" : "No public profile"} · {member.role_group}</div>
-          <input
-            className="rk-input"
-            value={member.role_label ?? ""}
-            onChange={(e) => {
-              const next = [...members];
-              next[index] = { ...member, role_label: e.target.value };
-              setMembers(next);
-            }}
-            onBlur={() => updateTeamMember({ id: member.id, teamId: team.id, roleGroup: member.role_group, roleLabel: member.role_label, displayName: member.display_name })}
-          />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <button type="button" className="rk-btn rk-btn-secondary" onClick={() => setMembers(moveItem(members, index, -1))}>Move up</button>
-            <button type="button" className="rk-btn rk-btn-secondary" onClick={() => setMembers(moveItem(members, index, 1))}>Move down</button>
-            <button type="button" className="rk-btn rk-btn-secondary" onClick={() => { void removeTeamMember(team.id, member.id); setMembers(members.filter((item) => item.id !== member.id)); }}>Remove</button>
+            return { ok: true };
+          });
+        }}
+      >
+        <h2 className="rk-section-title">Add member</h2>
+        <input className="rk-input" placeholder="Profile handle" value={handle} onChange={(e) => { setHandle(e.target.value); if (add.status === "error") add.markDirty(); }} />
+        <input className="rk-input" placeholder="Or unlinked display name" value={displayName} onChange={(e) => { setDisplayName(e.target.value); if (add.status === "error") add.markDirty(); }} />
+        <input className="rk-input" placeholder="Role group" value={roleGroup} onChange={(e) => { setRoleGroup(e.target.value); if (add.status === "error") add.markDirty(); }} />
+        <input className="rk-input" placeholder="Role label, e.g. Driver · #27" value={roleLabel} onChange={(e) => { setRoleLabel(e.target.value); if (add.status === "error") add.markDirty(); }} />
+        <SaveButton type="submit" pending={add.pending} pendingLabel="Adding…" idleLabel="Add member" />
+        <InlineSaveStatus status={add.status} error={add.error} announcement={add.announcement} successLabel="Added" />
+      </form>
+      <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
+        {members.map((member, index) => (
+          <div key={member.id} className="rk-card" style={{ padding: 12, borderRadius: 12 }}>
+            <strong>{member.display_name || "Linked profile"}</strong>
+            <div className="rk-help">{member.profile_id ? "Linked" : "No public profile"} · {member.role_group}</div>
+            <input
+              className="rk-input"
+              value={member.role_label ?? ""}
+              onChange={(e) => {
+                const next = [...members];
+                next[index] = { ...member, role_label: e.target.value };
+                setMembers(next);
+                save.markDirty();
+              }}
+            />
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button type="button" className="rk-btn rk-btn-secondary" onClick={() => { setMembers(moveItem(members, index, -1)); save.markDirty(); }}>Move up</button>
+              <button type="button" className="rk-btn rk-btn-secondary" onClick={() => { setMembers(moveItem(members, index, 1)); save.markDirty(); }}>Move down</button>
+              <SaveButton
+                type="button"
+                className="rk-btn rk-btn-secondary"
+                pending={remove.pending}
+                pendingLabel="Removing…"
+                idleLabel="Remove"
+                onClick={() => {
+                  void remove.run(async () => {
+                    const result = await removeTeamMember(team.id, member.id);
+                    if (!result.ok) return result;
+                    setMembers((current) => current.filter((item) => item.id !== member.id));
+                    return result;
+                  });
+                }}
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+        <InlineSaveStatus status={remove.status} error={remove.error} announcement={remove.announcement} successLabel="Removed" />
+        <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+      </form>
     </div>
   );
 }
@@ -172,9 +252,16 @@ function ThemeTab({ team }: { team: TeamRecord }) {
   const [mode, setMode] = useState(team.theme_mode);
   const [preset, setPreset] = useState(team.accent_preset);
   const [color, setColor] = useState(team.accent_color);
-  const [state, setState] = useState<SaveState>("idle");
+  const save = useSaveFeedback();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save.pending) return;
+    void save.run(() => updateTeamTheme(team.id, { themeMode: mode, accentPreset: preset, accentColor: color }));
+  }
+
   return (
-    <div>
+    <form onSubmit={onSubmit}>
       <ThemePicker
         mode={mode}
         preset={preset}
@@ -183,16 +270,10 @@ function ThemeTab({ team }: { team: TeamRecord }) {
           setMode(next.mode);
           setPreset(next.preset as typeof preset);
           setColor(next.color);
-          setState("dirty");
+          save.markDirty();
         }}
       />
-      <SaveBar
-        state={state}
-        onSave={async () => {
-          await updateTeamTheme(team.id, { themeMode: mode, accentPreset: preset, accentColor: color });
-          setState("saved");
-        }}
-      />
-    </div>
+      <SaveBar state={save.status} error={save.error} announcement={save.announcement} />
+    </form>
   );
 }

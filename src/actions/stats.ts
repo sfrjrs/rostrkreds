@@ -8,11 +8,11 @@ import { createClient } from "@/lib/supabase/server";
 import { statSchema } from "@/lib/validation/schemas";
 import type { ActionResult } from "@/types/domain";
 
-export async function upsertStat(input: { id?: string; label: string; value: string }): Promise<ActionResult> {
+export async function upsertStat(input: { id?: string; label: string; value: string }): Promise<ActionResult<{ id: string }>> {
   const { profile } = await requireProfile();
   const parsed = statSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the stat." };
-  if (isDemoMode()) return { ok: true };
+  if (isDemoMode()) return { ok: true, data: { id: parsed.data.id ?? crypto.randomUUID() } };
 
   const supabase = await createClient();
   if (!parsed.data.id) {
@@ -23,23 +23,29 @@ export async function upsertStat(input: { id?: string; label: string; value: str
     if ((count ?? 0) >= CAPS.stats) {
       return { ok: false, error: `Stats are limited to ${CAPS.stats}.` };
     }
-    const { error } = await supabase.from("profile_stats").insert({
-      profile_id: profile.id,
-      label: parsed.data.label,
-      value: parsed.data.value,
-      sort_order: count ?? 0,
-    });
-    if (error) return { ok: false, error: error.message };
-  } else {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profile_stats")
-      .update({ label: parsed.data.label, value: parsed.data.value })
-      .eq("id", parsed.data.id)
-      .eq("profile_id", profile.id);
-    if (error) return { ok: false, error: error.message };
+      .insert({
+        profile_id: profile.id,
+        label: parsed.data.label,
+        value: parsed.data.value,
+        sort_order: count ?? 0,
+      })
+      .select("id")
+      .single();
+    if (error || !data) return { ok: false, error: error?.message ?? "Could not save stat." };
+    revalidatePath(`/p/${profile.handle}`);
+    return { ok: true, data: { id: data.id } };
   }
+
+  const { error } = await supabase
+    .from("profile_stats")
+    .update({ label: parsed.data.label, value: parsed.data.value })
+    .eq("id", parsed.data.id)
+    .eq("profile_id", profile.id);
+  if (error) return { ok: false, error: error.message };
   revalidatePath(`/p/${profile.handle}`);
-  return { ok: true };
+  return { ok: true, data: { id: parsed.data.id } };
 }
 
 export async function deleteStat(id: string): Promise<ActionResult> {
