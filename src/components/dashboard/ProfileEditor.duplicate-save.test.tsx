@@ -23,6 +23,7 @@ vi.mock("@/actions/profile", () => ({
   updateTheme: vi.fn(),
   updateSocialLinks: vi.fn(),
   saveMediaPath: vi.fn(),
+  updateHeroFocal: vi.fn(),
 }));
 
 vi.mock("@/actions/stats", () => ({

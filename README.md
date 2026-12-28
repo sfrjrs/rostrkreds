@@ -32,7 +32,9 @@ If Supabase env vars are missing, the app starts in sample-data mode so you can 
 
 ## Database migrations
 
-The full V1 schema lives in `supabase/migrations/0001_rostrkreds_v1.sql`.
+The full V1 schema lives in `supabase/migrations/0001_rostrkreds_v1.sql`. Hero focal-point columns are added by `supabase/migrations/0002_hero_focal_point.sql`.
+
+**Apply `0002_hero_focal_point.sql` before deploying the hero repositioning code.** The editor and public pages read `hero_focal_x` / `hero_focal_y` on `profiles` and `teams`.
 
 With the [Supabase CLI](https://supabase.com/docs/guides/cli) linked to your project:
 
@@ -40,7 +42,7 @@ With the [Supabase CLI](https://supabase.com/docs/guides/cli) linked to your pro
 supabase db push
 ```
 
-Or apply the SQL in the Supabase SQL editor. The migration:
+Or apply the SQL in the Supabase SQL editor. The migrations:
 
 - Creates profiles, stats, collection items, photos, videos, teams, and team members
 - Allows unlinked roster members (`team_members.profile_id` nullable + `display_name`)
@@ -48,6 +50,7 @@ Or apply the SQL in the Supabase SQL editor. The migration:
 - Adds explicit table grants for the Data API
 - Creates the `public-media` storage bucket and owner-scoped write policies
 - Adds `is_handle_available` / `is_team_slug_available` RPCs
+- `0002_hero_focal_point.sql` adds non-null `hero_focal_x` / `hero_focal_y` columns (default 50) with 0–100 check constraints on `profiles` and `teams`
 
 To verify the SQL locally against Postgres (storage/auth stubs required outside Supabase):
 
@@ -55,6 +58,7 @@ To verify the SQL locally against Postgres (storage/auth stubs required outside 
 # example using a throwaway database
 createdb rostrkreds_v1
 psql rostrkreds_v1 -f supabase/migrations/0001_rostrkreds_v1.sql
+psql rostrkreds_v1 -f supabase/migrations/0002_hero_focal_point.sql
 ```
 
 On a plain Postgres install, create stub `auth` and `storage` schemas first. See the verification notes in the pull request for the stub script used during development.

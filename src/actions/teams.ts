@@ -9,17 +9,32 @@ import { emptyToNull } from "@/lib/utils";
 import { validateSlug } from "@/lib/validation/slugs";
 import {
   createTeamSchema,
+  heroFocalSchema,
   socialLinksSchema,
   teamMemberSchema,
   themeSchema,
   updateTeamSchema,
 } from "@/lib/validation/schemas";
+import { centeredFocal } from "@/lib/hero-focal";
+import { getDemoTeam, patchDemoTeam, setDemoHeroPath } from "@/lib/demo/store";
 import type { ActionResult, TeamMemberRecord } from "@/types/domain";
 import type { SocialLink } from "@/lib/validation/links";
 
 async function requireOwnedTeam(teamId: string) {
   const user = await requireUser();
-  if (isDemoMode()) return { user, team: { id: teamId, slug: "apex-motorsport", owner_user_id: user.id } };
+  if (isDemoMode()) {
+    const demoTeam = getDemoTeam();
+    return {
+      user,
+      team: {
+        id: teamId,
+        slug: demoTeam.slug,
+        owner_user_id: user.id,
+        logo_path: demoTeam.logo_path,
+        hero_path: demoTeam.hero_path,
+      },
+    };
+  }
   const supabase = await createClient();
   const { data: team } = await supabase.from("teams").select("*").eq("id", teamId).maybeSingle();
   if (!team || team.owner_user_id !== user.id) {
@@ -276,14 +291,51 @@ export async function saveTeamMediaPath(
   path: string | null,
 ): Promise<ActionResult> {
   const { team } = await requireOwnedTeam(teamId);
-  if (isDemoMode()) return { ok: true };
+  const focal = centeredFocal();
+  if (isDemoMode()) {
+    if (field === "hero_path") {
+      setDemoHeroPath("team", path);
+    } else {
+      patchDemoTeam({ logo_path: path });
+    }
+    return { ok: true };
+  }
   const supabase = await createClient();
   const previous = team[field as "logo_path" | "hero_path"];
-  const { error } = await supabase.from("teams").update({ [field]: path }).eq("id", teamId);
+  const patch =
+    field === "hero_path"
+      ? { hero_path: path, hero_focal_x: focal.x, hero_focal_y: focal.y }
+      : { logo_path: path };
+  const { error } = await supabase.from("teams").update(patch).eq("id", teamId);
   if (error) return { ok: false, error: error.message };
-  if (previous && previous !== path) {
+  if (previous && previous !== path && !previous.startsWith("data:") && !previous.startsWith("/")) {
     await supabase.storage.from("public-media").remove([previous]);
   }
   revalidatePath(`/t/${team.slug}`);
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+export async function updateTeamHeroFocal(
+  teamId: string,
+  input: { x: number; y: number },
+): Promise<ActionResult> {
+  const { team } = await requireOwnedTeam(teamId);
+  const parsed = heroFocalSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Focal point must be between 0 and 100." };
+  }
+  if (isDemoMode()) {
+    patchDemoTeam({ hero_focal_x: parsed.data.x, hero_focal_y: parsed.data.y });
+    return { ok: true };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("teams")
+    .update({ hero_focal_x: parsed.data.x, hero_focal_y: parsed.data.y })
+    .eq("id", teamId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/t/${team.slug}`);
+  revalidatePath("/dashboard");
   return { ok: true };
 }

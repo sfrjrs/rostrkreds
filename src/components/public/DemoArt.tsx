@@ -19,12 +19,18 @@ export function DemoArt({
   path,
   kind = "photo",
   label,
+  focalX = 50,
+  focalY = 50,
 }: {
   path: string;
   kind?: "photo" | "car" | "hero";
   label?: string;
+  focalX?: number | null;
+  focalY?: number | null;
 }) {
   const [from, accent, to] = PALETTES[path] ?? PALETTES["demo:photo-gray"];
+  const x = typeof focalX === "number" ? focalX : 50;
+  const y = typeof focalY === "number" ? focalY : 50;
   return (
     <div
       aria-hidden={kind === "hero"}
@@ -34,6 +40,7 @@ export function DemoArt({
         width: "100%",
         height: "100%",
         background: `linear-gradient(160deg, ${from}, ${to})`,
+        backgroundPosition: `${x}% ${y}%`,
         position: "relative",
         overflow: "hidden",
       }}

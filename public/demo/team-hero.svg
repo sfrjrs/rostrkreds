@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="900" viewBox="0 0 2400 900" role="img" aria-label="Sample team hero">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1730"/>
+      <stop offset="1" stop-color="#0d0e11"/>
+    </linearGradient>
+  </defs>
+  <rect width="2400" height="900" fill="url(#sky)"/>
+  <circle cx="1980" cy="160" r="120" fill="#2563eb" opacity="0.35"/>
+  <rect y="620" width="2400" height="280" fill="#121826"/>
+  <g transform="translate(180 470)">
+    <ellipse cx="210" cy="168" rx="250" ry="28" fill="#000" opacity="0.35"/>
+    <path d="M20 140c18-62 86-102 176-110 62-40 196-44 276-8 64 14 118 50 146 96v36H20v-14z" fill="#2563eb"/>
+    <path d="M168 42h168l46 52H132z" fill="#60a5fa"/>
+    <circle cx="118" cy="168" r="38" fill="#111"/>
+    <circle cx="392" cy="168" r="38" fill="#111"/>
+    <circle cx="118" cy="168" r="16" fill="#444"/>
+    <circle cx="392" cy="168" r="16" fill="#444"/>
+  </g>
+  <text x="80" y="120" font-family="Inter, sans-serif" font-size="42" font-weight="700" fill="#f5f6f8">Sample team hero · car sits left of center</text>
+</svg>

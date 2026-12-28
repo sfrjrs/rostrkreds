@@ -8,6 +8,7 @@ const updateProfile = vi.fn();
 const updateTheme = vi.fn();
 const updateSocialLinks = vi.fn();
 const saveMediaPath = vi.fn();
+const updateHeroFocal = vi.fn();
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -20,6 +21,7 @@ vi.mock("@/actions/profile", () => ({
   updateTheme: (...args: unknown[]) => updateTheme(...args),
   updateSocialLinks: (...args: unknown[]) => updateSocialLinks(...args),
   saveMediaPath: (...args: unknown[]) => saveMediaPath(...args),
+  updateHeroFocal: (...args: unknown[]) => updateHeroFocal(...args),
 }));
 
 vi.mock("@/actions/stats", () => ({
@@ -71,8 +73,10 @@ describe("ProfileEditor identity save feedback", () => {
     updateTheme.mockReset();
     updateSocialLinks.mockReset();
     saveMediaPath.mockReset();
+    updateHeroFocal.mockReset();
     updateTheme.mockResolvedValue({ ok: true });
     updateSocialLinks.mockResolvedValue({ ok: true });
+    updateHeroFocal.mockResolvedValue({ ok: true });
   });
 
   it("shows Saving… then Saved after a successful identity save", async () => {
@@ -91,6 +95,7 @@ describe("ProfileEditor identity save feedback", () => {
     resolve({ ok: true });
     expect(await screen.findByText("Saved")).toBeInTheDocument();
     expect(updateProfile).toHaveBeenCalledTimes(1);
+    expect(updateHeroFocal).toHaveBeenCalledWith({ x: 50, y: 50 });
   });
 
   it("keeps identity edits and shows an alert when save returns an error", async () => {

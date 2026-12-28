@@ -7,7 +7,7 @@ import { collectionTitleFor, ROLE_PRESET_META, ROLE_PRESETS } from "@/lib/preset
 import { SOCIAL_PLATFORMS, defaultSocialLabel, type SocialLink } from "@/lib/validation/links";
 import { moveItem } from "@/lib/utils";
 import { firstFailure } from "@/lib/save-feedback";
-import { updateProfile, updateSocialLinks, updateTheme, saveMediaPath } from "@/actions/profile";
+import { updateProfile, updateSocialLinks, updateTheme, saveMediaPath, updateHeroFocal } from "@/actions/profile";
 import { deleteStat, reorderStats, upsertStat } from "@/actions/stats";
 import {
   deleteCollectionItem,
@@ -17,12 +17,14 @@ import {
 } from "@/actions/collection";
 import { deletePhoto, registerPhoto, reorderPhotos, updatePhotoCaption } from "@/actions/photos";
 import { addVideo, deleteVideo, reorderVideos, setFeaturedVideo, updateVideo } from "@/actions/videos";
+import { HeroRepositioner } from "@/components/dashboard/HeroRepositioner";
 import { MediaUploader } from "@/components/dashboard/MediaUploader";
 import { SaveBar } from "@/components/dashboard/SaveBar";
 import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
 import { ThemePicker } from "@/components/dashboard/ThemePicker";
 import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 import type { DashboardProfileData } from "@/lib/data/dashboard";
+import { centeredFocal, normalizeFocalPoint } from "@/lib/hero-focal";
 import type { CollectionItem, SpecRow } from "@/types/domain";
 
 const TABS = [
@@ -87,6 +89,8 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
   const [tagline, setTagline] = useState(data.profile.tagline ?? "");
   const [location, setLocation] = useState(data.profile.location ?? "");
   const [bio, setBio] = useState(data.profile.bio ?? "");
+  const [heroPath, setHeroPath] = useState(data.profile.hero_path);
+  const [focal, setFocal] = useState(() => normalizeFocalPoint(data.profile.hero_focal_x, data.profile.hero_focal_y));
   const [mode, setMode] = useState(data.profile.theme_mode);
   const [preset, setPreset] = useState(data.profile.accent_preset);
   const [color, setColor] = useState(data.profile.accent_color);
@@ -112,6 +116,7 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
           }),
         () => updateTheme({ themeMode: mode, accentPreset: preset, accentColor: color }),
         () => updateSocialLinks(links.filter((link) => link.url.trim())),
+        () => updateHeroFocal(focal),
       ]),
     );
   }
@@ -129,9 +134,32 @@ function IdentityTab({ data }: { data: DashboardProfileData }) {
         <MediaUploader
           label="Banner — keep faces and cars near the center"
           kind="hero"
-          path={data.profile.hero_path ?? ""}
+          path={heroPath ?? ""}
           userId={data.profile.user_id}
-          onUploaded={(path) => saveMediaPath("hero_path", path)}
+          onUploaded={async (path) => {
+            const result = await saveMediaPath("hero_path", path);
+            if (result.ok) {
+              setHeroPath(path);
+              setFocal(centeredFocal());
+            }
+            return result;
+          }}
+        />
+        <HeroRepositioner
+          path={heroPath}
+          demoPath={data.profile.handle === "alex-mercer" ? "demo:hero" : undefined}
+          focal={focal}
+          onChange={(next) => {
+            setFocal(next);
+            save.markDirty();
+          }}
+          onRemove={() => {
+            void saveMediaPath("hero_path", null).then((result) => {
+              if (!result.ok) return;
+              setHeroPath(null);
+              setFocal(centeredFocal());
+            });
+          }}
         />
         <MediaUploader
           label="Avatar"

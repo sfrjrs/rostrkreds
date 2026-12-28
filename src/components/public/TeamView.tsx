@@ -23,7 +23,12 @@ export function TeamView({ data }: { data: PublicTeamPage }) {
           Draft Preview — Only visible to you
         </div>
       ) : null}
-      <HeroBanner path={team.hero_path} demoPath={team.slug === "apex-motorsport" ? "demo:team-hero" : undefined} />
+      <HeroBanner
+        path={team.hero_path}
+        demoPath={team.slug === "apex-motorsport" ? "demo:team-hero" : undefined}
+        focalX={team.hero_focal_x}
+        focalY={team.hero_focal_y}
+      />
       <main id="main" className="rk-shell" style={{ paddingBottom: 64 }}>
         <div className="rk-avatar-overlap">
           <Avatar name={team.name} path={team.logo_path} size={80} rounded="logo" />
