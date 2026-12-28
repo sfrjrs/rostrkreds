@@ -22,6 +22,7 @@ import { MediaUploader } from "@/components/dashboard/MediaUploader";
 import { SaveBar } from "@/components/dashboard/SaveBar";
 import { InlineSaveStatus, SaveButton } from "@/components/dashboard/SaveFeedback";
 import { ThemePicker } from "@/components/dashboard/ThemePicker";
+import { PhotoVisual } from "@/components/public/PhotoVisual";
 import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 import type { DashboardProfileData } from "@/lib/data/dashboard";
 import { centeredFocal, normalizeFocalPoint } from "@/lib/hero-focal";
@@ -547,7 +548,9 @@ function PhotosTab({ data }: { data: DashboardProfileData }) {
       <div className="rk-gallery" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 16 }}>
         {photos.map((photo, index) => (
           <div key={photo.id} className="rk-card" style={{ padding: 8, borderRadius: 12 }}>
-            <div style={{ aspectRatio: "4 / 3", background: "var(--surface-2)", borderRadius: 8 }} />
+            <div style={{ aspectRatio: "4 / 3", background: "var(--surface-2)", borderRadius: 8, overflow: "hidden" }}>
+              <PhotoVisual photo={photo} loading="lazy" decoding="async" />
+            </div>
             <input
               className="rk-input"
               placeholder="Caption"

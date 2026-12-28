@@ -1,3 +1,5 @@
+import React from "react";
+
 const PALETTES: Record<string, [string, string, string]> = {
   "demo:car-red": ["#3a1218", "#e11d48", "#1a0b0e"],
   "demo:car-blue": ["#10203a", "#2563eb", "#0b1220"],
