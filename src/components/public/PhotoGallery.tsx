@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { publicMediaUrl } from "@/lib/supabase/storage";
-import { DemoArt, isDemoArt } from "@/components/public/DemoArt";
+import { PhotoVisual } from "@/components/public/PhotoVisual";
 import type { ProfilePhoto } from "@/types/domain";
 
 export function PhotoGallery({ photos }: { photos: ProfilePhoto[] }) {
@@ -60,18 +59,6 @@ export function PhotoGallery({ photos }: { photos: ProfilePhoto[] }) {
         }
       `}</style>
     </section>
-  );
-}
-
-function PhotoVisual({ photo }: { photo: ProfilePhoto }) {
-  if (isDemoArt(photo.storage_path)) {
-    return <DemoArt path={photo.storage_path} label={photo.caption || "Gallery photo"} />;
-  }
-  const src = publicMediaUrl(photo.storage_path);
-  if (!src) return null;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={photo.caption || ""} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
   );
 }
 
